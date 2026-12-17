@@ -1,8 +1,8 @@
-# EIT Metasurface Coupled-Resonator Fit
+# EIT Metasurface Line-Shape Fit
 
-Course project for ECE 6310, Advanced Electromagnetic Fields (Prof. Berardi Sensale-Rodriguez), University of Utah. I rebuilt a published EIT-like terahertz metasurface in Ansys HFSS and fit its transmission spectrum with a coupled-resonator (two-Lorentzian interference) model to extract the damping rates γ₁ and γ₂, the coupling κ and the detuning δ.
+Course project for ECE 6310, Advanced Electromagnetic Fields (Prof. Berardi Sensale-Rodriguez), University of Utah. I rebuilt a published EIT-like terahertz metasurface in Ansys HFSS and fit its transmission spectrum with two Lorentzian dips and a Lorentzian peak at their midpoint.
 
-On the HFSS spectrum of the project, the fit gives γ₁ = 0.110, γ₂ = 0.400, κ = 0.338 and δ = 0.283 THz. Write-up: [EIT-like terahertz metasurface](https://shadi-mirmohammadi.github.io/projects/eit-metasurface/).
+On the HFSS spectrum of the project, the fit reaches R² = 0.96 on |S21| and gives full widths at half maximum of γ₁ = 0.110 and γ₂ = 0.400 THz for the two dips. Write-up: [EIT-like terahertz metasurface](https://shadi-mirmohammadi.github.io/projects/eit-metasurface/).
 
 ## Usage
 
