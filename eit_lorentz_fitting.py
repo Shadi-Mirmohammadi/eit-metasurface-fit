@@ -148,7 +148,7 @@ def main():
     try:
         freq, T_data = load_hfss_data(args.csv_file, args.freq_min, args.freq_max)
         f1, f_window, f2 = detect_eit_features(freq, T_data)
-    except ValueError as error:
+    except (OSError, ValueError) as error:       # OSError: the file is missing or cannot be read
         parser.error(str(error))
     print(f"{args.csv_file}: {len(freq)} points from {freq[0]:.2f} to {freq[-1]:.2f} THz")
     print(f"Lowest points in the data: {f1:.3f} and {f2:.3f} THz, window at {f_window:.3f} THz")
