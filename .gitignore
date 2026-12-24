@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+
+# HFSS exports stay out of the repository
+*.csv
+!synthetic_spectrum.csv
+
+# figures written by the script
+*_fit.png
+!hfss_spectrum_fit.png
