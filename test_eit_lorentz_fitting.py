@@ -111,3 +111,10 @@ def test_command_line(tmp_path):
     printed_widths = [float(w) for w in re.findall(r"width ([\d.]+) THz \(FWHM\)", run.stdout)]
     assert printed_widths == pytest.approx([2 * LINES["g1"], 2 * LINES["g2"]], rel=0.05)
     assert figure.stat().st_size > 0
+
+
+def test_missing_file_gives_a_short_message():
+    run = subprocess.run([sys.executable, "eit_lorentz_fitting.py", "missing.csv"],
+                         capture_output=True, text=True)
+    assert run.returncode == 2
+    assert "No such file" in run.stderr and "Traceback" not in run.stderr
