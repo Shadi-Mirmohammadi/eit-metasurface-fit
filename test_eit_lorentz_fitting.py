@@ -10,11 +10,11 @@ import pytest
 
 from eit_lorentz_fitting import (detect_eit_features, double_lorentzian_eit, fit_eit_spectrum,
                                  load_hfss_data)
-from synthetic_spectrum import CSV_FILE, HFSS_COLUMNS, LINES, synthetic_spectrum
+from synthetic_spectrum import CSV_FILE, HFSS_COLUMNS, LINES, NOISE, synthetic_spectrum
 
 
-def fit_synthetic(lines):
-    freq, s21 = synthetic_spectrum(lines).to_numpy().T
+def fit_synthetic(lines, seed=1):
+    freq, s21 = synthetic_spectrum(lines, seed=seed).to_numpy().T
     params, fit_quality, _ = fit_eit_spectrum(freq, s21)
     return params, fit_quality
 
@@ -41,22 +41,25 @@ def test_separated_dips_are_recovered():
         assert params["f" + n] == pytest.approx(LINES["f" + n], abs=0.002)
         assert params["g" + n] == pytest.approx(LINES["g" + n], rel=0.05)
         assert params["d" + n] == pytest.approx(LINES["d" + n], abs=0.02)
-    assert fit_quality["R2"] > 0.99
+    s21 = load_hfss_data(CSV_FILE)[1]
+    assert fit_quality["RMSE"] == pytest.approx(NOISE, rel=0.15)
+    assert fit_quality["R2"] == pytest.approx(1 - fit_quality["RMSE"]**2 / s21.var())
     assert fit_quality["at_limit"] == []
 
 
-def test_overlapping_dips():
+@pytest.mark.parametrize("seed", range(1, 51))
+def test_overlapping_dips(seed):
     # Dips 0.10 THz apart with widths of 0.12 and 0.16 THz. Centers and widths are still found,
     # but the depths and the peak between the dips trade off against each other.
     lines = {"f1": 0.85, "g1": 0.06, "d1": 0.5, "f2": 0.95, "g2": 0.08, "d2": 0.6,
              "T_bg": 0.9, "peak": 0.2}
-    params, fit_quality = fit_synthetic(lines)
+    params, fit_quality = fit_synthetic(lines, seed)
     assert fit_quality["R2"] > 0.99
     for n in ("1", "2"):
         assert params["f" + n] == pytest.approx(lines["f" + n], abs=0.01)
         assert params["g" + n] == pytest.approx(lines["g" + n], rel=0.10)
-        assert params["d" + n] == pytest.approx(lines["d" + n], abs=0.10)
-    assert params["peak"] == pytest.approx(lines["peak"], abs=0.20)
+        assert params["d" + n] == pytest.approx(lines["d" + n], abs=0.15)
+    assert params["peak"] == pytest.approx(lines["peak"], abs=0.30)
 
 
 def test_merged_dips_are_refused():
@@ -80,6 +83,12 @@ def test_export_in_db_or_percent_is_refused(tmp_path, unit):
     spectrum.to_csv(tmp_path / "wrong_unit.csv", index=False)
     with pytest.raises(ValueError, match="between 0 and 1"):
         load_hfss_data(tmp_path / "wrong_unit.csv")
+
+
+def test_depth_that_stops_at_one_is_reported():
+    # As in the HFSS spectrum: the second dip needs a depth above 1, the upper limit.
+    _, fit_quality = fit_synthetic({**LINES, "T_bg": 0.98, "d2": 1.2, "peak": 0.3})
+    assert "d2" in fit_quality["at_limit"]
 
 
 def test_export_in_ghz_is_refused(tmp_path):

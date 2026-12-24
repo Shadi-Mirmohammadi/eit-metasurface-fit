@@ -18,7 +18,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy.optimize import differential_evolution
+from scipy.optimize import least_squares
 from scipy.signal import find_peaks
 
 
@@ -41,7 +41,8 @@ def double_lorentzian_eit(f, f1, g1, d1, f2, g2, d2, T_bg, peak):
 
 def load_hfss_data(filepath, freq_min=0.5, freq_max=1.3):
     """Read frequency (THz) and |S21| from the first two columns of an HFSS export."""
-    df = pd.read_csv(filepath)
+    df = pd.read_csv(filepath).iloc[:, :2].dropna()
+    df = df.sort_values(df.columns[0])
     freq, T_data = df.iloc[:, 0].to_numpy(), df.iloc[:, 1].to_numpy()
     if T_data.min() < 0 or T_data.max() > 1.01:
         raise ValueError("|S21| must lie between 0 and 1: export mag(S) from HFSS, not dB(S)")
@@ -64,7 +65,7 @@ def detect_eit_features(freq, T_data):
 
 def fit_eit_spectrum(freq, T_data):
     """Fit the model by least squares. Returns the parameters, the fit quality and the curve."""
-    _, f_window, _ = detect_eit_features(freq, T_data)
+    f1, f_window, f2 = detect_eit_features(freq, T_data)
     step = freq[1] - freq[0]
     half_range = (freq[-1] - freq[0]) / 2
 
@@ -76,11 +77,14 @@ def fit_eit_spectrum(freq, T_data):
         "T_bg": (0, 1), "peak": (0, 1),
     }
 
-    def sum_of_squares(p):
-        return np.sum((T_data - double_lorentzian_eit(freq, *p))**2)
-
-    result = differential_evolution(sum_of_squares, list(limits.values()), seed=42,
-                                    maxiter=5000, tol=1e-12, polish=True)
+    # Start at the dips found in the data. A random search sometimes ended in a wrong
+    # solution when the dips were close together.
+    low, high = np.transpose(list(limits.values()))
+    top = T_data.max()
+    start = [f1, (f_window - f1) / 2, top - T_data[freq == f1][0],
+             f2, (f2 - f_window) / 2, top - T_data[freq == f2][0], top, 0.1]
+    result = least_squares(lambda p: T_data - double_lorentzian_eit(freq, *p),
+                           np.clip(start, low, high), bounds=(low, high), x_scale=high - low)
     T_fit = double_lorentzian_eit(freq, *result.x)
     params = dict(zip(limits, result.x))
 
@@ -117,7 +121,7 @@ def plot_fit(freq, T_data, T_fit, params, title):
         center, width = params[f"f{n}"], 2 * params[f"g{n}"]
         ax1.axvline(center, color="gray", linestyle=":", linewidth=1)
         ax1.text(center, 0.98, f"fitted dip {n}\ncenter {center:.2f} THz\nwidth {width:.2f} THz",
-                 ha="center", va="top", backgroundcolor="white")
+                 ha="right" if n == 1 else "left", va="top", backgroundcolor="white")
     ax1.set_ylabel("Transmission |S₂₁|")
     ax1.set_ylim(0, 1)
     ax1.set_xlim(freq[0], freq[-1])
@@ -141,8 +145,11 @@ def main():
     parser.add_argument("--output", help="figure file (default: <csv name>_fit.png)")
     args = parser.parse_args()
 
-    freq, T_data = load_hfss_data(args.csv_file, args.freq_min, args.freq_max)
-    f1, f_window, f2 = detect_eit_features(freq, T_data)
+    try:
+        freq, T_data = load_hfss_data(args.csv_file, args.freq_min, args.freq_max)
+        f1, f_window, f2 = detect_eit_features(freq, T_data)
+    except ValueError as error:
+        parser.error(str(error))
     print(f"{args.csv_file}: {len(freq)} points from {freq[0]:.2f} to {freq[-1]:.2f} THz")
     print(f"Lowest points in the data: {f1:.3f} and {f2:.3f} THz, window at {f_window:.3f} THz")
 
